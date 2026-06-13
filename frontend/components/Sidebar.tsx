@@ -3,13 +3,15 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext'; // <-- AuthContext eklendi
 import { 
   LayoutDashboard, 
   TrendingUp, 
   BookOpen, 
   FileSpreadsheet, 
   UploadCloud, 
-  Sparkles 
+  Sparkles,
+  LogOut // <-- Çıkış ikonu eklendi
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -18,13 +20,15 @@ interface SidebarProps {
 
 export default function Sidebar({ onOpenChat }: SidebarProps) {
   const pathname = usePathname();
+  // Kullanıcı ve Şirket verilerini Context'ten çekiyoruz
+  const { user, tenantName, logout } = useAuth();
 
-  // Mock veri (Gerçek projede burası veri tabanından/auth context'ten gelecek)
-  const user = {
-    name: "Hakan Vural",
-    company: "Finsmart Teknoloji",
-    avatar: "HV"
-  };
+  // İsmin ve soyismin ilk harflerini dinamik alıyoruz (Örn: Hakan Vural -> HV)
+ // İsmin ve soyismin ilk harflerini al, yoksa boş geçip patlamasını engelle
+  const fName = user?.firstName || '';
+  const lName = user?.lastName || '';
+  const initials = (fName.charAt(0) + lName.charAt(0)).toUpperCase() || 'US'; 
+  // 'US' -> User kelimesinin yedeği (eğer isim hiç gelmezse)
 
   const menuItems = [
     { name: 'Özet Panel', href: '/dashboard', icon: <LayoutDashboard size={20} /> },
@@ -34,18 +38,28 @@ export default function Sidebar({ onOpenChat }: SidebarProps) {
   ];
 
   return (
-    <div className="w-64 bg-[#0B1120] text-slate-300 flex flex-col shadow-xl z-10 h-screen">
+    <div className="w-64 bg-[#0B1120] text-slate-300 flex flex-col shadow-xl z-10 h-screen shrink-0 border-r border-slate-800">
       
       {/* ÜST KISIM: ŞİRKET, PROFİL VE LOGO */}
-      <div className="p-6 border-b border-slate-800/50">
+      <div className="p-6 border-b border-slate-800/50 relative">
         <div className="flex items-center gap-3 mb-6">
            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-bold text-white shadow-lg shadow-blue-500/20 flex-shrink-0">
-             {user.avatar}
+             {initials}
            </div>
-           <div className="overflow-hidden">
-             <p className="text-sm font-bold text-white truncate">{user.name}</p>
-             <p className="text-xs text-slate-500 truncate">{user.company}</p>
+           <div className="overflow-hidden pr-6">
+             {/* İsmi ve Şirketi Context'ten yazdırıyoruz */}
+             <p className="text-sm font-bold text-white truncate">{user?.firstName} {user?.lastName}</p>
+             <p className="text-xs text-slate-500 truncate">{tenantName || 'Yükleniyor...'}</p>
            </div>
+           
+           {/* Çıkış Yap Butonu */}
+           <button 
+             onClick={logout}
+             className="absolute right-4 top-8 text-slate-500 hover:text-red-400 transition-colors"
+             title="Çıkış Yap"
+           >
+             <LogOut size={16} />
+           </button>
         </div>
         
         <Link href="/dashboard" className="block">
