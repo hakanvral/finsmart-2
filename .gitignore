@@ -1,0 +1,43 @@
+# ========================
+# 1. ÇEVRESEL DEĞİŞKENLER VE GİZLİ DOSYALAR (KRİTİK)
+# ========================
+.env
+.env.local
+.env.development
+.env.production
+*.pem
+
+# ========================
+# 2. PYTHON (ai-agent)
+# ========================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+
+# ========================
+# 3. NODE.JS (core-api & frontend)
+# ========================
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json
+
+# ========================
+# 4. NEXT.JS (frontend)
+# ========================
+.next/
+out/
+build/
+
+# ========================
+# 5. İŞLETİM SİSTEMİ VE EDİTÖR
+# ========================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

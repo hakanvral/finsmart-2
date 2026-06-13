@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  postgres:
+    # Standart postgres yerine, RAG ve yapay zeka vektör işlemleri için pgvector içeren imaj
+    image: ankane/pgvector:latest
+    container_name: finsmart_postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: adminpassword
+      POSTGRES_DB: finsmart
+    ports:
+      - "5432:5432"
+    volumes:
+      # Veritabanı silinse bile verilerin Linux üzerinde kalıcı olması için volume
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  rabbitmq:
+    # Tarayıcı üzerinden görsel yönetim paneli sunan 'management' imajı
+    image: rabbitmq:3-management-alpine
+    container_name: finsmart_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: adminpassword
+    ports:
+      - "5672:5672"   # Node.js ve Python'ın haberleşeceği AMQP portu
+      - "15672:15672" # Web arayüzü (Yönetim Paneli) portu
+    volumes:
+      # Kuyrukların ve ayarların kalıcı olması için volume
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  rabbitmq_data:

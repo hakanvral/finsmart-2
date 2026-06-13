@@ -1,0 +1,51 @@
+// 1. Prisma İstemcisi ve pgvector Desteği
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"] // pgvector gibi eklentileri açar
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [vector] // url satırını buradan kaldırdık
+}
+
+// 2. Müşteri / Şirket Tablosu
+model Tenant {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyName  String        @map("company_name") @db.VarChar(255)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  
+  // Bir şirketin birden fazla işlemi olabilir (Bire-Çok İlişki)
+  transactions Transaction[]
+
+  // Veritabanındaki gerçek tablo adı 'tenants' olacak
+  @@map("tenants")
+}
+
+// 3. Finansal İşlemler Tablosu
+model Transaction {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  
+  accountCode     String?  @map("account_code") @db.VarChar(50)
+  accountName     String?  @map("account_name") @db.VarChar(255)
+  description     String?  @db.Text
+  documentNo      String?  @map("document_no") @db.VarChar(100)
+  transactionDate DateTime @map("transaction_date") @db.Date
+
+  debitAmount     Decimal? @default(0.00) @map("debit_amount") @db.Decimal(15, 2)
+  creditAmount    Decimal? @default(0.00) @map("credit_amount") @db.Decimal(15, 2)
+
+  // YAPAY ZEKA BAĞLAMI (1536 Boyutlu OpenAI Vektörü)
+  // Prisma henüz native olarak vector tipini tanımadığı için Unsupported kullanıyoruz
+  embedding       Unsupported("vector(1536)")?
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @map("updated_at")
+
+  // İlişki Tanımı: Şirket silinirse işlemleri de silinsin (Cascade)
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("transactions")
+  @@index([tenantId, transactionDate]) // Hızlı filtreleme için indeks
+}
