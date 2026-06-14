@@ -10,6 +10,7 @@ const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 const { Pool } = require('pg');
 const { PrismaPg } = require('@prisma/adapter-pg');
+const { createFinsmartAgent } = require('./ai/graph');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const adapter = new PrismaPg(pool);
@@ -151,5 +152,127 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         res.status(500).json({ error: 'Sistem hatası oluştu.' });
     }
 });
+app.get('/api/upload/history', async (req, res) => {
+    const { tenantId } = req.query;
+    if (!tenantId) return res.status(400).json({ error: 'tenantId gereklidir.' });
 
-app.listen(3001, () => console.log('Finsmart Core API 3001 portunda çalışıyor.'));
+    try {
+        const history = await prisma.uploadLog.findMany({
+            where: { tenantId: tenantId },
+            include: {
+                user: {
+                    select: { firstName: true, lastName: true }
+                }
+            },
+            orderBy: { createdAt: 'desc' }
+        });
+        res.status(200).json(history);
+    } catch (error) {
+        console.error("Geçmiş çekme hatası:", error);
+        res.status(500).json({ error: 'Geçmiş verileri çekilemedi.' });
+    }
+});
+
+// ==========================================
+// 4. CFO METRİKLERİ VE DASHBOARD VERİSİ
+// ==========================================
+app.get('/api/dashboard/metrics', async (req, res) => {
+    const { tenantId } = req.query;
+
+    if (!tenantId) {
+        return res.status(400).json({ error: 'tenantId parametresi zorunludur.' });
+    }
+
+    console.log(`[METRİKLER] İstek Geldi -> Şirket ID: ${tenantId}`);
+
+    try {
+        const transactions = await prisma.transaction.findMany({
+            where: { tenantId: tenantId }
+        });
+
+        console.log(`[METRİKLER] Veritabanından çekilen işlem sayısı: ${transactions.length}`);
+
+        // EĞER VERİ YOKSA SIFIR DÖNDÜR
+        if (transactions.length === 0) {
+            console.log(`[UYARI] Bu şirket için veritabanında hiç kayıt bulunamadı!`);
+            return res.status(200).json({
+                meta: { totalTransactions: 0, tenantId },
+                metrics: { totalRevenue: "0.00", totalExpenses: "0.00", netProfit: "0.00", profitabilityMargin: "0%" }
+            });
+        }
+
+        let totalRevenue = 0; 
+        let totalExpenses = 0; 
+
+        transactions.forEach(tx => {
+            // Prisma Decimal veri tipini güvenli bir şekilde Number'a çeviriyoruz
+            const debit = tx.debitAmount ? Number(tx.debitAmount) : 0;
+            const credit = tx.creditAmount ? Number(tx.creditAmount) : 0;
+            
+            // Hesap kodundaki olası boşlukları temizliyoruz (Örn: " 600.01 " -> "600.01")
+            const code = tx.accountCode ? tx.accountCode.toString().trim() : '';
+
+            if (code.startsWith('6')) {
+                totalRevenue += (credit - debit); 
+            } else if (code.startsWith('7')) {
+                totalExpenses += (debit - credit);
+            }
+        });
+
+        const netProfit = totalRevenue - totalExpenses;
+        const profitabilityMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(2) : 0;
+
+        console.log(`[HESAPLANDI] Gelir: ${totalRevenue}, Gider: ${totalExpenses}, Net: ${netProfit}`);
+
+        res.status(200).json({
+            meta: { totalTransactions: transactions.length, tenantId },
+            metrics: {
+                totalRevenue: totalRevenue.toFixed(2),
+                totalExpenses: totalExpenses.toFixed(2),
+                netProfit: netProfit.toFixed(2),
+                profitabilityMargin: `${profitabilityMargin}%`
+            }
+        });
+
+    } catch (error) {
+        console.error("Metrik Hesaplama Hatası:", error);
+        res.status(500).json({ error: 'Finansal metrikler hesaplanırken sunucu hatası oluştu.' });
+    }
+});
+
+
+
+app.post('/api/chat', async (req, res) => {
+    const { message, tenantId } = req.body;
+
+    if (!message || !tenantId) {
+        return res.status(400).json({ error: 'Mesaj ve tenantId zorunludur.' });
+    }
+
+    try {
+        console.log(`[AI AGENT] Soru geldi: "${message}" (Şirket: ${tenantId})`);
+        
+        // Ajanı başlatıyoruz
+        const agent = await createFinsmartAgent();
+        
+        // Ajanın tenantId'yi bilmesi için soruyu modifiye ediyoruz (Güvenlik Önlemi)
+        const contextualMessage = `Benim şirket ID'm (tenantId): ${tenantId}. Soru: ${message}`;
+
+        // LangGraph iş akışını tetikliyoruz
+        const result = await agent.invoke(
+            { messages: [["user", contextualMessage]] }
+        );
+
+        // Sonucu alıp Frontend'e gönderiyoruz
+        const finalAnswer = result.messages[result.messages.length - 1].content;
+        
+        res.status(200).json({ answer: finalAnswer });
+
+    } catch (error) {
+        console.error("[AI AGENT HATASI]:", error);
+        res.status(500).json({ error: 'Yapay zeka analizi sırasında bir hata oluştu.' });
+    }
+});
+app.listen(3001, () => {
+    console.log('Finsmart Core API 3001 portunda çalışıyor.');
+});

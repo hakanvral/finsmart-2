@@ -7,28 +7,25 @@ datasource db {
   provider = "postgresql"
 }
 
-// 1. ŞİRKET (TENANT) MODELİ
 model Tenant {
-  id           String        @id @default(uuid())
-  name         String        // Örn: "Finsmart Global"
-  createdAt    DateTime      @default(now())
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
   
-  users        User[]        
-  transactions Transaction[] 
+  users       User[]
+  uploadLogs  UploadLog[]  // SADECE BU SATIRI EKLE
 }
 
-// 2. KULLANICI (USER) MODELİ
 model User {
   id        String   @id @default(uuid())
-  email     String   @unique
-  password  String   // Şifreler bcrypt ile hashlenmiş tutulacak
   firstName String
   lastName  String
-  createdAt DateTime @default(now())
-
-  // İlişki: Her kullanıcının bir şirketi vardır
+  email     String   @unique
+  password  String
+  
   tenantId  String
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  uploadLogs  UploadLog[]  // SADECE BU SATIRI EKLE
 }
 
 // 3. İŞLEM (TRANSACTION) MODELİ
@@ -45,5 +42,17 @@ model Transaction {
 
   // İlişki: Her işlemin bir şirketi vardır
   tenantId        String
-  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+model UploadLog {
+  id           String   @id @default(uuid())
+  fileName     String
+  softwareType String
+  rowCount     Int      @default(0)
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+  
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
 }

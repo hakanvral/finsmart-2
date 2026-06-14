@@ -74,7 +74,25 @@ async function startWorker() {
                     const fileBuffer = Buffer.from(payload.content, 'base64');
                     const workbook = xlsx.read(fileBuffer, { type: 'buffer' });
                     const sheetName = workbook.SheetNames[0]; 
-                    const rawData = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
+                    const sheet = workbook.Sheets[sheetName];
+                    
+                    // YENİ AKILLI KISIM: Excel'i satır satır dizi olarak oku
+                    const rawAoa = xlsx.utils.sheet_to_json(sheet, { header: 1 });
+                    
+                    let headerRowIndex = 0; // Varsayılan olarak 1. satır (index 0)
+                    
+                    // Satırları tara, içinde 'Borç' veya 'Hesap Kodu' kelimeleri geçen satırı "Başlık Satırı" olarak işaretle
+                    for (let i = 0; i < rawAoa.length; i++) {
+                        const rowString = (rawAoa[i] || []).join(' ').toLowerCase();
+                        if (rowString.includes('hesap kodu') || rowString.includes('borç') || rowString.includes('account_code')) {
+                            headerRowIndex = i;
+                            console.log(`    -> Akıllı Algılama: Gerçek tablo başlıkları ${i + 1}. satırda bulundu!`);
+                            break;
+                        }
+                    }
+
+                    // Artık verileri okurken o bulduğumuz başlık satırından (headerRowIndex) okumaya başlıyoruz
+                    const rawData = xlsx.utils.sheet_to_json(sheet, { range: headerRowIndex });
 
                     const mapper = COLUMN_MAPPERS[softwareType] || COLUMN_MAPPERS['standart'];
 
@@ -94,7 +112,9 @@ async function startWorker() {
                             data: transactions,
                             skipDuplicates: true,
                         });
-                        console.log(`    -> [BAŞARILI] ${tenantId} firmasına ${transactions.length} işlem kaydedildi.`);
+                        console.log(`    -> [BAŞARILI] ${tenantId} firmasına ${transactions.length} işlem eksiksiz kaydedildi.`);
+                    } else {
+                        console.log(`    -> [UYARI] Okunabilir bir veri satırı bulunamadı.`);
                     }
 
                     channel.ack(msg);

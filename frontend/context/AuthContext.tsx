@@ -5,6 +5,8 @@ interface AuthContextType {
   user: any | null;
   tenantId: string | null;
   tenantName: string | null;
+  isAuthenticated: boolean;
+  loading: boolean;
   login: (userData: any, token: string, tId: string, tName: string) => void;
   logout: () => void;
 }
@@ -15,24 +17,41 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<any | null>(null);
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [tenantName, setTenantName] = useState<string | null>(null);
+  
+  // Başlangıçta sistemin verileri okuması için loading true başlar
+  const [loading, setLoading] = useState<boolean>(true); 
 
   useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    const savedTenantId = localStorage.getItem('tenantId');
-    const savedTenantName = localStorage.getItem('tenantName');
-    const savedUser = localStorage.getItem('user');
+    const checkAuth = () => {
+      try {
+        const savedToken = localStorage.getItem('token');
+        const savedTenantId = localStorage.getItem('tenantId');
+        const savedTenantName = localStorage.getItem('tenantName');
+        const savedUser = localStorage.getItem('user');
 
-    if (savedToken && savedTenantId) {
-      setTenantId(savedTenantId);
-      setTenantName(savedTenantName);
-      if (savedUser) {
-        try {
+        // Eğer tüm veriler eksiksiz bir şekilde tarayıcıdaysa içeri al
+        if (savedToken && savedTenantId && savedUser) {
           setUser(JSON.parse(savedUser));
-        } catch (e) {
-          console.error("Kullanıcı verisi okunamadı:", e);
+          setTenantId(savedTenantId);
+          setTenantName(savedTenantName);
+        } else {
+          // Verilerden biri bile eksikse (örn: token var ama user yoksa)
+          // Bozuk bir state'te takılı kalmamak için her şeyi temizle
+          localStorage.removeItem('token');
+          localStorage.removeItem('tenantId');
+          localStorage.removeItem('tenantName');
+          localStorage.removeItem('user');
         }
+      } catch (error) {
+        console.error("Kimlik doğrulama verisi okunamadı, önbellek temizleniyor:", error);
+      } finally {
+        // FINALLY: Yukarıda ne hata olursa olsun, işlemler bittiğinde loading'i ZORLA false yap!
+        // Bu sayede ekran asla "Yükleniyor..." yazısında asılı kalamaz.
+        setLoading(false); 
       }
-    }
+    };
+
+    checkAuth();
   }, []);
 
   const login = (userData: any, token: string, tId: string, tName: string) => {
@@ -55,8 +74,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     localStorage.removeItem('user');
   };
 
+  const isAuthenticated = !!user;
+
   return (
-    <AuthContext.Provider value={{ user, tenantId, tenantName, login, logout }}>
+    <AuthContext.Provider value={{ user, tenantId, tenantName, isAuthenticated, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
